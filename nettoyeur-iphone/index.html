@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Nettoyeur iPhone</title>
+<meta name="claude:search" content="Assistant de nettoyage guidé pour iPhone, en français. On indique la capacité et l'espace utilisé, puis on coche une liste d'actions (photos supprimées, vidéos, apps, WhatsApp, Safari, téléchargements) avec le chemin exact dans Réglages. Une jauge estime l'espace récupéré. Aspect mobile, sombre et simple, comme une appli de cleaner.">
+<style>
+:root{--bg:#0e1116;--card:#171c24;--line:#262d38;--txt:#eef1f5;--mut:#8b96a5;--acc:#34d399;--acc2:#38bdf8;--warn:#fbbf24}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto}
+h1{font-size:24px;margin:8px 0 2px}
+.sub{color:var(--mut);margin:0 0 18px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;align-items:center}
+label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+input[type=number],select{width:100%;background:#0e1116;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:17px}
+.gauge{height:16px;background:#0e1116;border-radius:99px;overflow:hidden;margin:14px 0 8px;display:flex}
+.gauge i{display:block;height:100%;transition:width .4s}
+.g-used{background:var(--acc2)}.g-free{background:var(--acc)}
+.big{font-size:34px;font-weight:700;letter-spacing:-.5px}
+.big small{font-size:16px;color:var(--mut);font-weight:500}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mut)}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.task{padding:0;overflow:hidden}
+.head{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer}
+.chk{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:16px;color:#04130d}
+.done .chk{background:var(--acc);border-color:var(--acc)}
+.done .name{text-decoration:line-through;color:var(--mut)}
+.name{flex:1;font-weight:600}
+.gain{font-size:13px;color:var(--acc);white-space:nowrap}
+.body{display:none;padding:0 16px 16px 56px;color:#c9d1db;font-size:15px}
+.open .body{display:block}
+.body ol{margin:6px 0 10px;padding-left:20px}
+.body li{margin-bottom:4px}
+.path{display:inline-block;background:#0e1116;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;color:var(--acc2)}
+.tip{color:var(--warn);font-size:13px}
+button{background:var(--acc);color:#04130d;border:0;border-radius:12px;padding:12px 16px;font-weight:700;font-size:15px}
+button.ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.note{font-size:13px;color:var(--mut);text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Nettoyeur iPhone</h1>
+<p class="sub">Un guide pas à pas pour libérer de la place. Rien n'est supprimé automatiquement : iOS ne le permet pas à une app.</p>
+
+<section class="card">
+  <div class="row">
+    <div style="flex:1"><label for="cap">Capacité</label>
+      <select id="cap"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></div>
+    <div style="flex:1"><label for="used">Utilisé (Go)</label>
+      <input id="used" type="number" inputmode="decimal" min="0" placeholder="ex. 120"></div>
+  </div>
+  <div class="gauge"><i class="g-used" id="gUsed"></i><i class="g-free" id="gGain"></i></div>
+  <div class="big"><span id="freeNow">–</span> <small>Go libres</small></div>
+  <div class="legend"><span><b style="background:var(--acc2)"></b>Utilisé</span><span><b style="background:var(--acc)"></b>Gagné (estim.)</span></div>
+  <p class="tip" id="gainTxt" style="margin:10px 0 0"></p>
+  <p class="sub" style="margin:8px 0 0">Où trouver « Utilisé » : Réglages → Général → Stockage de l'iPhone.</p>
+</section>
+
+<div id="list"></div>
+
+<div class="row" style="margin-top:6px">
+  <button class="ghost" id="reset" style="flex:1">Tout décocher</button>
+</div>
+<p class="note">Les gains affichés sont des estimations moyennes. Cochez une action une fois faite, puis comparez avec le stockage réel dans Réglages.</p>
+</main>
+
+<script>
+const TASKS=[
+ {id:"recent",n:"Vider « Supprimés récemment »",g:[1,8],
+  s:["Ouvrez l'app Photos → onglet Albums","Tout en bas : <span class='path'>Supprimés récemment</span>","Sélectionner → Tout supprimer"],
+  t:"Les photos supprimées occupent encore la place 30 jours."},
+ {id:"videos",n:"Supprimer les grosses vidéos",g:[3,30],
+  s:["Photos → Albums → <span class='path'>Types de médias → Vidéos</span>","Repérez les plus longues et supprimez-les","Puis videz à nouveau « Supprimés récemment »"],
+  t:"Sauvegardez d'abord celles que vous gardez (iCloud, Google Photos, ordinateur)."},
+ {id:"screens",n:"Captures d'écran et doublons",g:[1,6],
+  s:["Photos → Albums → <span class='path'>Types de médias → Captures d'écran</span>","Sélectionner → supprimez les inutiles","Albums → Utilitaires → <span class='path'>Doublons</span> → Fusionner"]},
+ {id:"offload",n:"Délester les apps peu utilisées",g:[2,20],
+  s:["<span class='path'>Réglages → Général → Stockage de l'iPhone</span>","Touchez une grosse app que vous utilisez peu","<b>Délester l'app</b> : l'app part, vos données restent","Ou activez « Délester les apps non utilisées » en haut de la liste"]},
+ {id:"whatsapp",n:"Nettoyer WhatsApp",g:[1,15],
+  s:["WhatsApp → Réglages → <span class='path'>Stockage et données → Gérer le stockage</span>","Ouvrez « Plus de 5 Mo » et « Transféré plusieurs fois »","Sélectionnez et supprimez"]},
+ {id:"messages",n:"Pièces jointes de Messages",g:[0.5,5],
+  s:["<span class='path'>Réglages → Général → Stockage de l'iPhone → Messages</span>","Touchez « Photos », « Vidéos », etc. et supprimez les plus lourdes"]},
+ {id:"safari",n:"Cache Safari",g:[0.2,2],
+  s:["<span class='path'>Réglages → Apps → Safari</span>","Effacer historique, données de site","Confirmez"],
+  t:"Vous serez déconnecté de certains sites."},
+ {id:"offline",n:"Contenus téléchargés hors ligne",g:[1,15],
+  s:["Netflix, YouTube, Prime : supprimez les téléchargements vus","Musique/Spotify : retirez les albums téléchargés","Podcasts : supprimez les épisodes écoutés"]},
+ {id:"files",n:"Fichiers et téléchargements",g:[0.2,5],
+  s:["App Fichiers → Parcourir → <span class='path'>Sur mon iPhone</span> et <span class='path'>Téléchargements</span>","Supprimez les PDF, zips et vidéos inutiles","Puis « Supprimés récemment » dans Fichiers"]},
+ {id:"icloud",n:"Photos iCloud en mode optimisé",g:[5,60],
+  s:["<span class='path'>Réglages → votre nom → iCloud → Photos</span>","Activez « Synchroniser cet iPhone »","Choisissez <b>Optimiser le stockage de l'iPhone</b>"],
+  t:"Les originaux vont dans iCloud (souvent payant au-delà de 5 Go)."}
+];
+let st={cap:"256",used:"",done:{},open:{}};
+try{Object.assign(st,JSON.parse(localStorage.getItem("nettoyeur")||"{}"))}catch(e){}
+const $=i=>document.getElementById(i);
+const mid=t=>(t.g[0]+t.g[1])/2;
+function save(){try{localStorage.setItem("nettoyeur",JSON.stringify(st))}catch(e){}
+  try{self.claude?.hot?.snapshot(()=>st)}catch(e){}}
+function render(){
+  $("cap").value=st.cap; if(document.activeElement!==$("used"))$("used").value=st.used;
+  const cap=+st.cap, used=Math.min(+st.used||0,cap);
+  const gain=Math.min(TASKS.filter(t=>st.done[t.id]).reduce((a,t)=>a+mid(t),0),used);
+  $("gUsed").style.width=cap?((used-gain)/cap*100)+"%":"0";
+  $("gGain").style.width=cap?(gain/cap*100)+"%":"0";
+  $("freeNow").textContent=st.used===""?"–":(cap-used+gain).toFixed(1).replace(".",",");
+  $("gainTxt").textContent=gain>0?"≈ "+gain.toFixed(1).replace(".",",")+" Go récupérés grâce aux actions cochées":"";
+  $("list").innerHTML=TASKS.map(t=>{
+    const d=st.done[t.id],o=st.open[t.id];
+    return `<div class="card task ${d?"done":""} ${o?"open":""}" data-id="${t.id}">
+      <div class="head"><div class="chk" data-act="chk">${d?"✓":""}</div>
+      <div class="name" data-act="open">${t.n}</div>
+      <div class="gain" data-act="open">+${t.g[0]}–${t.g[1]} Go</div></div>
+      <div class="body"><ol>${t.s.map(x=>"<li>"+x+"</li>").join("")}</ol>${t.t?`<div class="tip">⚠︎ ${t.t}</div>`:""}</div></div>`}).join("");
+}
+$("list").addEventListener("click",e=>{
+  const c=e.target.closest(".task"); if(!c)return;
+  const id=c.dataset.id, a=e.target.closest("[data-act]")?.dataset.act;
+  if(a==="chk")st.done[id]=!st.done[id]; else st.open[id]=!st.open[id];
+  save();render();
+});
+$("cap").onchange=e=>{st.cap=e.target.value;save();render()};
+$("used").oninput=e=>{st.used=e.target.value;save();render()};
+$("reset").onclick=()=>{st.done={};save();render()};
+try{ if(self.claude?.hot?.ready) self.claude.hot.ready(d=>{if(d&&d.cap){Object.assign(st,d)}render()}); }catch(e){}
+render();
+</script>
+</body>
+</html>
